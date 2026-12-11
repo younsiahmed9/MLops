@@ -54,6 +54,7 @@ loads `models:/house_price_gbr/latest` (fallback: `model.joblib`).
     make build        # docker build -t ahmed_younsi_4das1_mlops .
     make run          # container on http://127.0.0.1:8000/docs
     make mlflow-docker  # MLflow UI :5000 + Prefect UI :4200 from the image
+    make prefect-deploy # register the 9 Prefect deployments (UI: Deployments)
     make prefect-docker # run the Prefect train flow -> new MLflow run/model version
     make demo         # build + run + mlflow-docker
     make test-api     # /health + /predict
