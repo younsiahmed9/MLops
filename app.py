@@ -2,6 +2,11 @@
 app.py
 REST API exposing the house price predict function via FastAPI.
 Workshop 4 — King County house price project.
+
+Model loading (Workshop 6):
+    1. MODEL_URI (e.g. models:/house_price_gbr/latest) from the MLflow
+       Model Registry, using MLFLOW_TRACKING_URI.
+    2. Fallback: the joblib file at MODEL_PATH.
 """
 import os
 from typing import Optional
@@ -13,6 +18,7 @@ from pydantic import BaseModel, Field
 from model_pipeline import load_model
 
 MODEL_PATH = os.getenv("MODEL_PATH", "model.joblib")
+MODEL_URI = os.getenv("MODEL_URI")  # e.g. models:/house_price_gbr/latest
 
 app = FastAPI(
     title="House Price Prediction API",
@@ -20,11 +26,28 @@ app = FastAPI(
     version="1.0.0",
 )
 
+
+def _load():
+    """Return (model, source). Prefer MLflow, fall back to joblib."""
+    if MODEL_URI:
+        try:
+            import mlflow
+            import mlflow.sklearn
+
+            mlflow.set_tracking_uri(
+                os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
+            )
+            return mlflow.sklearn.load_model(MODEL_URI), MODEL_URI
+        except Exception as exc:  # registry empty, mlflow missing, ...
+            print(f"MLflow load failed ({exc}); falling back to {MODEL_PATH}")
+    return load_model(MODEL_PATH), MODEL_PATH
+
+
 # Load model once at startup
 try:
-    model = load_model(MODEL_PATH)
+    model, model_source = _load()
 except FileNotFoundError as exc:
-    model = None
+    model, model_source = None, None
     _load_error = str(exc)
 else:
     _load_error = None
@@ -56,7 +79,11 @@ class HouseFeatures(BaseModel):
 
 @app.get("/")
 def root():
-    return {"status": "ok", "model_loaded": model is not None}
+    return {
+        "status": "ok",
+        "model_loaded": model is not None,
+        "model_source": model_source,
+    }
 
 
 @app.get("/health")
@@ -73,6 +100,8 @@ def predict(features: HouseFeatures):
         raise HTTPException(status_code=503, detail=f"Model not loaded: {_load_error}")
     try:
         X = pd.DataFrame([features.model_dump()])
+        # sklearn requires the exact column order used during training
+        X = X[list(model.feature_names_in_)]
         prediction = float(model.predict(X)[0])
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}")

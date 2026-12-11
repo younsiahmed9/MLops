@@ -8,6 +8,7 @@ King County house price model (Gradient Boosting) built step by step.
 | - | Prefect orchestration | `pipeline_prefect.py`, `deployment_prefect.py` |
 | 3 | MLflow tracking, projects, models, registry | `model_pipeline.py` (`train_and_log`), `MLproject`, `python_env.yaml` |
 | 4 | FastAPI predict endpoint | `app.py` |
+| 6 | Docker containerization | `Dockerfile`, `.dockerignore`, `Makefile` |
 
 ## Setup
     pip install -r requirements.txt
@@ -44,3 +45,24 @@ set `MLFLOW_TRACKING_URI=http://localhost:5000`.
 
 ## API
     uvicorn app:app --reload
+
+## Docker (Workshop 6)
+Image `ahmed_younsi_4das1_mlops`. The build trains the model once, so the MLflow
+run and the registered model `house_price_gbr` live inside the image; the API
+loads `models:/house_price_gbr/latest` (fallback: `model.joblib`).
+
+    make build        # docker build -t ahmed_younsi_4das1_mlops .
+    make run          # container on http://127.0.0.1:8000/docs
+    make mlflow-docker  # MLflow UI from the image on http://127.0.0.1:5000
+    make demo         # build + run + mlflow-docker
+    make test-api     # /health + /predict
+    make login        # docker login
+    make push         # tag + push to <DOCKER_USER>/ahmed_younsi_4das1_mlops:latest
+    make push DOCKER_USER=<your_hub_user>
+
+Without `make` (Windows):
+
+    docker build -t ahmed_younsi_4das1_mlops .
+    docker run -d --name ahmed_younsi_4das1_mlops -p 8000:8000 ahmed_younsi_4das1_mlops
+    docker tag ahmed_younsi_4das1_mlops <hub_user>/ahmed_younsi_4das1_mlops:latest
+    docker push <hub_user>/ahmed_younsi_4das1_mlops:latest

@@ -207,6 +207,9 @@ def train_and_log(
             model,
             name="model",
             input_example=X_test.head(5),
+            # Recent MLflow saves sklearn models with skops, which only loads
+            # types listed as trusted; GradientBoosting is built from trees.
+            skops_trusted_types=["sklearn.tree._tree.Tree"],
             registered_model_name=REGISTERED_MODEL_NAME if register else None,
         )
         mlflow.log_artifact(model_path)

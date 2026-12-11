@@ -1,0 +1,13 @@
+.git
+.gitignore
+venv/
+__pycache__/
+*.pyc
+*.log
+*.ipynb
+.ipynb_checkpoints/
+# rebuilt inside the image by `python main.py --train`
+model.joblib
+mlflow.db
+mlruns/
+mlartifacts/
