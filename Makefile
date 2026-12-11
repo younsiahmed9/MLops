@@ -97,3 +97,25 @@ docker-all: build run
 
 clean: stop
 	-docker rmi $(IMAGE):$(TAG) $(REMOTE)
+
+# ---------- Workshop 7: monitoring (MLflow + Elasticsearch + Kibana) ----------
+.PHONY: monitoring-up monitoring-train monitoring-prefect monitoring-predict \
+        monitoring-check monitoring-down
+
+monitoring-up: build
+	docker compose up -d
+	@echo "Kibana http://127.0.0.1:5601 | MLflow http://127.0.0.1:5000 | API http://127.0.0.1:8000/docs"
+
+monitoring-train:
+	docker compose run --rm trainer
+
+monitoring-prefect:
+	docker compose run --rm trainer python pipeline_prefect.py --flow train
+
+monitoring-predict: test-api
+
+monitoring-check:
+	curl -s "http://127.0.0.1:9200/_cat/indices/mlflow-metrics,api-predictions?v"
+
+monitoring-down:
+	docker compose down

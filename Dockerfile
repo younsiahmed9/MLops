@@ -15,6 +15,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
+# Workshop 7 monitoring client, separate layer so the big layer above stays cached
+COPY requirements-monitoring.txt .
+RUN pip install -r requirements-monitoring.txt
+
 # 2) Copy the project into the image
 COPY . .
 

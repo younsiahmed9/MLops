@@ -162,12 +162,15 @@ def train_and_log(
     random_state=2,
     model_path="model.joblib",
     register=True,
+    source="cli",
 ):
     """Train, evaluate and save the model while tracking everything in MLflow.
 
     Logs hyperparameters, metrics (r2, mae, rmse), the model and the
     joblib file as an artifact. When register=True, the model is also
-    added as a new version in the MLflow Model Registry.
+    added as a new version in the MLflow Model Registry. Once the run is
+    finished it is also sent to Elasticsearch (index mlflow-metrics) for
+    monitoring in Kibana; `source` tells where the run came from.
 
     Returns:
         tuple: (model, metrics dict)
@@ -203,7 +206,7 @@ def train_and_log(
 
         # 4. model + artifact
         save_model(model, model_path)
-        mlflow.sklearn.log_model(
+        model_info = mlflow.sklearn.log_model(
             model,
             name="model",
             input_example=X_test.head(5),
@@ -214,5 +217,14 @@ def train_and_log(
         )
         mlflow.log_artifact(model_path)
         print(f"MLflow run id: {run.info.run_id}")
+
+    # 5. monitoring: the run is finished, push it to Elasticsearch
+    from monitoring import log_run_to_es
+
+    log_run_to_es(
+        run.info.run_id,
+        source=source,
+        model_version=getattr(model_info, "registered_model_version", None),
+    )
 
     return model, metrics

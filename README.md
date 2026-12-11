@@ -9,6 +9,7 @@ King County house price model (Gradient Boosting) built step by step.
 | 3 | MLflow tracking, projects, models, registry | `model_pipeline.py` (`train_and_log`), `MLproject`, `python_env.yaml` |
 | 4 | FastAPI predict endpoint | `app.py` |
 | 6 | Docker containerization | `Dockerfile`, `.dockerignore`, `Makefile` |
+| 7 | Monitoring: MLflow + Elasticsearch + Kibana | `docker-compose.yml`, `monitoring.py`, `kibana/` |
 
 ## Setup
     pip install -r requirements.txt
@@ -70,3 +71,24 @@ Without `make` (Windows):
     docker run -d --name ahmed_younsi_4das1_mlops -p 8000:8000 ahmed_younsi_4das1_mlops
     docker tag ahmed_younsi_4das1_mlops <hub_user>/ahmed_younsi_4das1_mlops:latest
     docker push <hub_user>/ahmed_younsi_4das1_mlops:latest
+
+## Monitoring (Workshop 7)
+`docker-compose.yml` runs Elasticsearch, Kibana, an MLflow tracking server and the API.
+
+- Every training run is read back from MLflow and indexed in Elasticsearch
+  (`mlflow-metrics`: params, r2/mae/rmse, duration, status, model version, source cli/prefect).
+- Every `/predict` call is indexed in `api-predictions` (inputs, prediction, latency).
+- If Elasticsearch is down, training and the API still work (warning only).
+
+```
+docker compose up -d                                         # or: make monitoring-up
+docker compose run --rm trainer                              # train -> MLflow + ES
+docker compose run --rm trainer python pipeline_prefect.py --flow train
+curl "http://127.0.0.1:9200/_cat/indices/mlflow-metrics,api-predictions?v"
+```
+
+Kibana (http://127.0.0.1:5601):
+1. Dev Tools: paste `kibana/kibana_devtools.txt` (index mapping + search queries).
+2. Stack Management > Data Views (Index Patterns): create `mlflow-metrics` and `api-predictions`
+   with time field `@timestamp`.
+3. Discover: explore the runs and predictions.

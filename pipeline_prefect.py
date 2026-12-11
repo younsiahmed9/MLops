@@ -92,7 +92,7 @@ def prepare_task():
 def train_task(X_train, y_train, X_test, y_test):
     """Train GradientBoosting model, save it and track the run in MLflow."""
     model, metrics = train_and_log(
-        X_train, y_train, X_test, y_test, model_path=MODEL_PATH
+        X_train, y_train, X_test, y_test, model_path=MODEL_PATH, source="prefect"
     )
     print(f"MLflow run logged (R2={metrics['r2']:.4f})")
     return model

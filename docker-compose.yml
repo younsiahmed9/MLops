@@ -1,0 +1,82 @@
+# Workshop 7 - Monitoring with MLflow, Elasticsearch and Kibana
+#
+#   docker compose up -d                       # ES, Kibana, MLflow server, API
+#   docker compose run --rm trainer            # train -> MLflow run + ES document
+#   docker compose run --rm trainer python pipeline_prefect.py --flow train
+#
+#   Elasticsearch http://127.0.0.1:9200   Kibana http://127.0.0.1:5601
+#   MLflow        http://127.0.0.1:5000   API    http://127.0.0.1:8000/docs
+
+x-app-env: &app-env
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  ELASTICSEARCH_URL: http://elasticsearch:9200
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    container_name: kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  mlflow:
+    image: ahmed_younsi_4das1_mlops:latest
+    build: .
+    container_name: mlflow
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --host 0.0.0.0 --port 5000
+      --allowed-hosts mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+
+  api:
+    image: ahmed_younsi_4das1_mlops:latest
+    container_name: api
+    environment:
+      <<: *app-env
+      MODEL_URI: models:/house_price_gbr/latest
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mlflow
+      - elasticsearch
+
+  # one-shot job: docker compose run --rm trainer
+  trainer:
+    image: ahmed_younsi_4das1_mlops:latest
+    environment: *app-env
+    command: python main.py --train --evaluate
+    depends_on:
+      - mlflow
+      - elasticsearch
+    profiles: ["jobs"]
+
+volumes:
+  es-data:
+  mlflow-data:

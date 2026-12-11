@@ -12,10 +12,13 @@ import os
 from typing import Optional
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+import time
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from model_pipeline import load_model
+from monitoring import log_prediction
 
 MODEL_PATH = os.getenv("MODEL_PATH", "model.joblib")
 MODEL_URI = os.getenv("MODEL_URI")  # e.g. models:/house_price_gbr/latest
@@ -94,15 +97,22 @@ def health():
 
 
 @app.post("/predict")
-def predict(features: HouseFeatures):
-    """Predict a house price from its features."""
+def predict(features: HouseFeatures, background: BackgroundTasks):
+    """Predict a house price; each call is logged to Elasticsearch."""
     if model is None:
         raise HTTPException(status_code=503, detail=f"Model not loaded: {_load_error}")
+    data = features.model_dump()
+    start = time.perf_counter()
     try:
-        X = pd.DataFrame([features.model_dump()])
+        X = pd.DataFrame([data])
         # sklearn requires the exact column order used during training
         X = X[list(model.feature_names_in_)]
         prediction = float(model.predict(X)[0])
     except Exception as exc:
+        background.add_task(log_prediction, data, model_source=model_source,
+                            error=str(exc))
         raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}")
+    latency_ms = (time.perf_counter() - start) * 1000
+    # sent after the response, so monitoring never slows the API down
+    background.add_task(log_prediction, data, prediction, latency_ms, model_source)
     return {"prediction": round(prediction, 2), "currency": "USD"}

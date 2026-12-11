@@ -1,0 +1,36 @@
+# Paste in Kibana > Dev Tools (http://127.0.0.1:5601/app/dev_tools#/console)
+# The training code also creates this index automatically.
+
+PUT /mlflow-metrics
+{
+  "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+  "mappings": {
+    "properties": {
+      "@timestamp":        { "type": "date" },
+      "run_id":            { "type": "keyword" },
+      "run_name":          { "type": "keyword" },
+      "experiment_id":     { "type": "keyword" },
+      "experiment_name":   { "type": "keyword" },
+      "status":            { "type": "keyword" },
+      "source":            { "type": "keyword" },
+      "duration_seconds":  { "type": "float" },
+      "metric_r2":         { "type": "float" },
+      "metric_mae":        { "type": "float" },
+      "metric_rmse":       { "type": "float" },
+      "param_n_estimators":      { "type": "keyword" },
+      "param_max_depth":         { "type": "keyword" },
+      "param_learning_rate":     { "type": "keyword" },
+      "param_min_samples_split": { "type": "keyword" },
+      "model_name":        { "type": "keyword" },
+      "model_version":     { "type": "keyword" },
+      "params":            { "type": "object" },
+      "metrics":           { "type": "object" }
+    }
+  }
+}
+
+GET /mlflow-metrics/_search
+{ "sort": [{ "@timestamp": "desc" }] }
+
+GET /api-predictions/_search
+{ "sort": [{ "@timestamp": "desc" }], "size": 5 }

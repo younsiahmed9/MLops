@@ -1,0 +1,2 @@
+# Workshop 7 - Elasticsearch client (must match the 8.x server in docker-compose.yml)
+elasticsearch>=8,<9
