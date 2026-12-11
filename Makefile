@@ -3,7 +3,7 @@
 
 IMAGE       ?= ahmed_younsi_4das1_mlops
 TAG         ?= latest
-DOCKER_USER ?= younsiahmed9
+DOCKER_USER ?= younsiahmed
 CONTAINER   ?= $(IMAGE)
 PORT        ?= 8000
 REMOTE      := $(DOCKER_USER)/$(IMAGE):$(TAG)

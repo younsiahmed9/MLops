@@ -57,7 +57,9 @@ loads `models:/house_price_gbr/latest` (fallback: `model.joblib`).
     make demo         # build + run + mlflow-docker
     make test-api     # /health + /predict
     make login        # docker login
-    make push         # tag + push to <DOCKER_USER>/ahmed_younsi_4das1_mlops:latest
+    make push         # tag + push to younsiahmed/ahmed_younsi_4das1_mlops:latest
+
+Docker Hub: https://hub.docker.com/r/younsiahmed/ahmed_younsi_4das1_mlops
     make push DOCKER_USER=<your_hub_user>
 
 Without `make` (Windows):
