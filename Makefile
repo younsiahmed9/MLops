@@ -11,11 +11,11 @@ REMOTE      := $(DOCKER_USER)/$(IMAGE):$(TAG)
 PYTHON ?= python
 
 .PHONY: help install train evaluate api mlflow-ui prefect \
-        build images run stop logs test-api mlflow-docker demo login tag push docker-all clean
+        build images run stop logs test-api mlflow-docker prefect-docker demo login tag push docker-all clean
 
 help:
 	@echo "Pipeline : install train evaluate api mlflow-ui prefect"
-	@echo "Docker   : build images run stop logs test-api mlflow-docker demo login tag push docker-all"
+	@echo "Docker   : build images run stop logs test-api mlflow-docker prefect-docker demo login tag push docker-all"
 
 # ---------- ML pipeline ----------
 install:
@@ -70,12 +70,20 @@ tag:
 push: tag
 	docker push $(REMOTE)
 
-# MLflow UI served from the same image (runs, metrics, registered model)
+# MLflow UI (:5000) + Prefect server (:4200) from the same image
 mlflow-docker:
 	-docker rm -f $(CONTAINER)_mlflow
-	docker run -d --name $(CONTAINER)_mlflow -p 5000:5000 $(IMAGE):$(TAG) \
-	  mlflow ui --backend-store-uri sqlite:////app/mlflow.db --host 0.0.0.0 --port 5000
-	@echo "MLflow UI on http://127.0.0.1:5000"
+	docker run -d --name $(CONTAINER)_mlflow -p 5000:5000 -p 4200:4200 \
+	  -e PREFECT_SERVER_API_HOST=0.0.0.0 \
+	  -e PREFECT_UI_API_URL=http://127.0.0.1:4200/api \
+	  -e PREFECT_API_URL=http://127.0.0.1:4200/api \
+	  $(IMAGE):$(TAG) sh -c "prefect server start --host 0.0.0.0 --port 4200 > /tmp/prefect.log 2>&1 & \
+	  exec mlflow ui --backend-store-uri sqlite:////app/mlflow.db --host 0.0.0.0 --port 5000"
+	@echo "MLflow UI on http://127.0.0.1:5000 | Prefect UI on http://127.0.0.1:4200"
+
+# Run the Prefect training flow inside that container -> new MLflow run + model version
+prefect-docker:
+	docker exec -w /app $(CONTAINER)_mlflow python pipeline_prefect.py --flow train
 
 # Full demo: build, API on :8000 and MLflow UI on :5000
 demo: build run mlflow-docker
