@@ -1,6 +1,8 @@
 pandas
+numpy
 scikit-learn
 joblib
-numpy
 prefect
-prefect
+fastapi
+uvicorn
+mlflow

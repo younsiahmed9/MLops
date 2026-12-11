@@ -8,11 +8,15 @@ Functions:
     evaluate_model() -> compute R2, MAE, RMSE on the test set
     save_model()     -> save the trained model with joblib
     load_model()     -> load a saved model
+    train_and_log()  -> train + evaluate + save, tracked in MLflow
+                        (params, metrics, model, artifact, Model Registry)
 """
 
 import os
 
 import joblib
+import mlflow
+import mlflow.sklearn
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor
@@ -21,6 +25,12 @@ from sklearn.model_selection import train_test_split
 
 TARGET = "price"
 COLUMNS_TO_DROP = ["id"]  # identifier, not a feature
+
+# MLflow configuration (override with environment variables if needed,
+# e.g. MLFLOW_TRACKING_URI=http://localhost:5000 to use a running server).
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
+MLFLOW_EXPERIMENT = os.getenv("MLFLOW_EXPERIMENT", "house_price_prediction")
+REGISTERED_MODEL_NAME = os.getenv("REGISTERED_MODEL_NAME", "house_price_gbr")
 
 
 def prepare_data(csv_path, test_size=0.1, random_state=2):
@@ -139,3 +149,67 @@ def load_model(path="model.joblib"):
             f"No saved model at {path}. Run: python main.py --train"
         )
     return joblib.load(path)
+
+def train_and_log(
+    X_train,
+    y_train,
+    X_test,
+    y_test,
+    n_estimators=400,
+    max_depth=5,
+    learning_rate=0.1,
+    min_samples_split=2,
+    random_state=2,
+    model_path="model.joblib",
+    register=True,
+):
+    """Train, evaluate and save the model while tracking everything in MLflow.
+
+    Logs hyperparameters, metrics (r2, mae, rmse), the model and the
+    joblib file as an artifact. When register=True, the model is also
+    added as a new version in the MLflow Model Registry.
+
+    Returns:
+        tuple: (model, metrics dict)
+    """
+    params = {
+        "n_estimators": n_estimators,
+        "max_depth": max_depth,
+        "learning_rate": learning_rate,
+        "min_samples_split": min_samples_split,
+        "random_state": random_state,
+    }
+
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    mlflow.set_experiment(MLFLOW_EXPERIMENT)
+
+    with mlflow.start_run() as run:
+        mlflow.set_tag("model_type", "GradientBoostingRegressor")
+        mlflow.set_tag("dataset", "kc_house_data.csv")
+        mlflow.log_param("train_rows", len(X_train))
+        mlflow.log_param("test_rows", len(X_test))
+
+        # 1. hyperparameters
+        for name, value in params.items():
+            mlflow.log_param(name, value)
+
+        # 2. train + evaluate (your existing functions)
+        model = train_model(X_train, y_train, **params)
+        metrics = evaluate_model(model, X_test, y_test)
+
+        # 3. metrics
+        for name, value in metrics.items():
+            mlflow.log_metric(name, value)
+
+        # 4. model + artifact
+        save_model(model, model_path)
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=X_test.head(5),
+            registered_model_name=REGISTERED_MODEL_NAME if register else None,
+        )
+        mlflow.log_artifact(model_path)
+        print(f"MLflow run id: {run.info.run_id}")
+
+    return model, metrics

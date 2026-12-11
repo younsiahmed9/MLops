@@ -2,3 +2,9 @@ venv/
 __pycache__/
 *.pyc
 model.joblib
+*.log
+
+# MLflow local tracking store and artifacts
+mlflow.db
+mlruns/
+mlartifacts/

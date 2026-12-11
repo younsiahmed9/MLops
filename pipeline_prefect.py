@@ -24,9 +24,8 @@ from prefect import flow, task
 
 from model_pipeline import (
     prepare_data,
-    train_model,
+    train_and_log,
     evaluate_model,
-    save_model,
     load_model,
 )
 
@@ -90,10 +89,12 @@ def prepare_task():
 
 
 @task(log_prints=True)
-def train_task(X_train, y_train):
-    """Train GradientBoosting model and save it."""
-    model = train_model(X_train, y_train)
-    save_model(model, MODEL_PATH)
+def train_task(X_train, y_train, X_test, y_test):
+    """Train GradientBoosting model, save it and track the run in MLflow."""
+    model, metrics = train_and_log(
+        X_train, y_train, X_test, y_test, model_path=MODEL_PATH
+    )
+    print(f"MLflow run logged (R2={metrics['r2']:.4f})")
     return model
 
 
@@ -125,7 +126,7 @@ def predict_task():
 def launch_api():
     """Launch the FastAPI/uvicorn server (blocking)."""
     subprocess.run(
-        ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"],
+        ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"],
         check=True,
     )
 
@@ -166,7 +167,7 @@ def flow_prepare():
 @flow(name="ml-pipeline-train")
 def flow_train():
     data = prepare_task()
-    train_task(data[0], data[2])
+    train_task(data[0], data[2], data[1], data[3])
 
 
 @flow(name="ml-pipeline-evaluate")
@@ -204,7 +205,7 @@ def flow_all():
     check_security()
     run_unit_tests()
     data = prepare_task()
-    model = train_task(data[0], data[2])
+    model = train_task(data[0], data[2], data[1], data[3])
     evaluate_task(model, data[1], data[3])
     predict_task()
     # Note: launch_api() is blocking — run it as its own deployment

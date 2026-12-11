@@ -1,0 +1,79 @@
+"""
+app.py
+REST API exposing the house price predict function via FastAPI.
+Workshop 4 — King County house price project.
+"""
+import os
+from typing import Optional
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from model_pipeline import load_model
+
+MODEL_PATH = os.getenv("MODEL_PATH", "model.joblib")
+
+app = FastAPI(
+    title="House Price Prediction API",
+    description="Predict King County house sale prices from 19 features.",
+    version="1.0.0",
+)
+
+# Load model once at startup
+try:
+    model = load_model(MODEL_PATH)
+except FileNotFoundError as exc:
+    model = None
+    _load_error = str(exc)
+else:
+    _load_error = None
+
+
+class HouseFeatures(BaseModel):
+    """The 19 features the model expects (id dropped, date -> 0/1)."""
+
+    bedrooms: float = Field(..., ge=0, example=3)
+    bathrooms: float = Field(..., ge=0, example=2.0)
+    sqft_living: float = Field(..., gt=0, example=1800)
+    sqft_lot: float = Field(..., gt=0, example=5000)
+    floors: float = Field(..., ge=0, example=1.5)
+    waterfront: int = Field(..., ge=0, le=1, example=0)
+    view: int = Field(..., ge=0, le=4, example=0)
+    condition: int = Field(..., ge=1, le=5, example=3)
+    grade: int = Field(..., ge=1, le=13, example=7)
+    sqft_above: float = Field(..., ge=0, example=1200)
+    sqft_basement: float = Field(..., ge=0, example=600)
+    yr_built: int = Field(..., ge=1800, example=1995)
+    yr_renovated: int = Field(..., ge=0, example=0)
+    zipcode: int = Field(..., example=98052)
+    lat: float = Field(..., example=47.68)
+    long: float = Field(..., example=-122.12)
+    sqft_living15: float = Field(..., gt=0, example=1750)
+    sqft_lot15: float = Field(..., gt=0, example=4800)
+    date: int = Field(..., ge=0, le=1, example=1, description="1 if sold in 2014 else 0")
+
+
+@app.get("/")
+def root():
+    return {"status": "ok", "model_loaded": model is not None}
+
+
+@app.get("/health")
+def health():
+    if model is None:
+        raise HTTPException(status_code=503, detail=f"Model not loaded: {_load_error}")
+    return {"status": "healthy"}
+
+
+@app.post("/predict")
+def predict(features: HouseFeatures):
+    """Predict a house price from its features."""
+    if model is None:
+        raise HTTPException(status_code=503, detail=f"Model not loaded: {_load_error}")
+    try:
+        X = pd.DataFrame([features.model_dump()])
+        prediction = float(model.predict(X)[0])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}")
+    return {"prediction": round(prediction, 2), "currency": "USD"}
